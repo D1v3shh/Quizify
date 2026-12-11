@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { adminFetch } from "../adminApi.js";
 
 // Lists the host's saved quizzes (loaded from the server). Lets the host
 // go live with one, edit it, delete it, or create a new one.
@@ -14,6 +15,10 @@ export default function MyQuizzes({ error: gameError, onGoLive, onCreate, onImpo
     try {
       const res = await fetch("/api/quizzes");
       const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not load your quizzes.");
+        return;
+      }
       setQuizzes(data.quizzes || []);
     } catch {
       setError("Could not load your quizzes.");
@@ -33,7 +38,12 @@ export default function MyQuizzes({ error: gameError, onGoLive, onCreate, onImpo
   async function remove(id) {
     if (!confirm("Delete this quiz? This cannot be undone.")) return;
     try {
-      await fetch(`/api/quizzes/${id}`, { method: "DELETE" });
+      const response = await adminFetch(`/api/quizzes/${id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        setError(data.error || "Could not delete that quiz.");
+        return;
+      }
       setQuizzes((prev) => prev.filter((q) => q.id !== id));
     } catch {
       setError("Could not delete that quiz.");
@@ -45,7 +55,7 @@ export default function MyQuizzes({ error: gameError, onGoLive, onCreate, onImpo
       <div className="card wide">
         <div className="row">
           <div>
-            <div className="hero-brand"><span className="brand-mark" aria-hidden="true">Q</span> QUIZAWS</div>
+            <div className="hero-brand"><span className="brand-mark" aria-hidden="true">Q</span> Quizify</div>
             <h1 style={{ fontSize: "2.3rem" }}>Your quiz library</h1>
             <p style={{ color: "var(--muted-ink)", margin: "8px 0 0" }}>Pick a quiz and bring your room to life.</p>
           </div>

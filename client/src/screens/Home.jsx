@@ -7,7 +7,7 @@ export default function Home({ onHost, onJoin, onResults }) {
         <div className="hero-copy">
           <div className="hero-brand">
             <span className="brand-mark" aria-hidden="true">Q</span>
-            QUIZAWS
+            Quizify
           </div>
           <h1 className="hero-title">
             Make learning

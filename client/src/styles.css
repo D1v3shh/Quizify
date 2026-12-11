@@ -44,6 +44,23 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 #root { min-height: 100vh; }
 
+.connection-indicator {
+  position: fixed;
+  z-index: 20;
+  right: 12px;
+  bottom: 12px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .92);
+  color: var(--muted-ink);
+  box-shadow: var(--shadow-small);
+  font-size: .75rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+.connection-indicator.reconnecting { color: var(--red); }
+
 .screen {
   position: relative;
   min-height: 100vh;

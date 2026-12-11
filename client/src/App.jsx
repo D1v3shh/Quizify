@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { socket } from "./socket.js";
 import Home from "./screens/Home.jsx";
 import HostGame from "./screens/HostGame.jsx";
 import PlayerGame from "./screens/PlayerGame.jsx";
@@ -21,15 +22,51 @@ function initialMode() {
 
 export default function App() {
   const [mode, setMode] = useState(initialMode());
+  const [connectionState, setConnectionState] = useState(
+    socket.connected ? "connected" : "connecting"
+  );
 
-  if (mode === "host") return <HostGame onExit={() => setMode("home")} />;
-  if (mode === "player") return <PlayerGame onExit={() => setMode("home")} />;
-  if (mode === "results") return <Results onExit={() => setMode("home")} />;
+  useEffect(() => {
+    const restoreSession = (session) => {
+      setMode(session.role === "host" ? "host" : "player");
+    };
+    const connected = () => setConnectionState("connected");
+    const disconnected = () => setConnectionState("reconnecting");
+    socket.on("session:restored", restoreSession);
+    socket.on("connect", connected);
+    socket.on("disconnect", disconnected);
+    return () => {
+      socket.off("session:restored", restoreSession);
+      socket.off("connect", connected);
+      socket.off("disconnect", disconnected);
+    };
+  }, []);
+
+  const exitSession = () => {
+    socket.clearSession();
+    setMode("home");
+  };
+
+  const screen = mode === "host"
+    ? <HostGame onExit={exitSession} />
+    : mode === "player"
+      ? <PlayerGame onExit={exitSession} />
+      : mode === "results"
+        ? <Results onExit={() => setMode("home")} />
+        : <Home
+            onHost={() => setMode("host")}
+            onJoin={() => setMode("player")}
+            onResults={() => setMode("results")}
+          />;
+
   return (
-    <Home
-      onHost={() => setMode("host")}
-      onJoin={() => setMode("player")}
-      onResults={() => setMode("results")}
-    />
+    <>
+      {screen}
+      {connectionState !== "connected" && (
+        <div className={`connection-indicator ${connectionState}`} role="status" aria-live="polite">
+          {connectionState === "connecting" ? "Connecting…" : "Reconnecting…"}
+        </div>
+      )}
+    </>
   );
 }

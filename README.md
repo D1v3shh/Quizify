@@ -1,197 +1,114 @@
-# QuizHost — a simple Kahoot-style live quiz app
+# Quizify
 
-A self-hosted, real-time quiz platform. A host builds a quiz in the browser and starts a game; students join with a 6-digit PIN, answer questions on their own devices, and earn points for correct and fast answers. A live leaderboard shows the standings between questions.
+Quizify is a real-time multiplayer quiz platform. Hosts create or import quizzes, share a six-digit PIN or QR code, and run a live game while players answer from their own devices.
 
-Built to run as a single Node.js server (serves the web app + websockets), which makes it straightforward to host on AWS.
+## Architecture
 
-## Features
+- **Frontend:** React + Vite, deployed as static files from `client/dist`.
+- **REST API:** Node.js Vercel Functions under `/api`.
+- **Realtime:** a native WebSocket endpoint at `/api/ws`, using the existing game event names and request acknowledgements.
+- **Permanent data:** Supabase PostgreSQL stores quizzes and completed results.
+- **Active games:** Upstash Redis stores game state, reconnect sessions, presence, rate limits, idempotency records, and a Redis Stream used to relay events between function instances.
+- **Local development:** Express serves the same API and WebSocket hub from `server/index.js`.
 
-- Host builds a quiz directly on the website (questions, up to 4 answers, mark the correct one, per-question time limit)
-- **Import a quiz from a CSV sheet** — prepare questions in Excel/Google Sheets, upload or paste, and the site builds the quiz (a downloadable template is provided)
-- **Quizzes are saved** and persist across refreshes and server restarts, so you build once and host anytime
-- **My Quizzes** list with Go Live, Edit, and Delete
-- Going live shows a **6-digit PIN and a QR code** — students scan the QR (or enter the PIN) to join
-- **Results are saved after every game** — a Past Results history shows who won, full standings, and a **CSV download**
-- Students join with a game PIN and a nickname — no accounts needed
-- Real-time question display and answering over WebSockets (Socket.IO)
-- Scoring rewards correct answers and speed (up to 1000 points per question), with answer streaks
-- Live leaderboard after each question and a final results screen
+The local connection maps in the WebSocket hub route messages to sockets on that function instance only; Redis remains the source of truth for rooms and scores.
 
-## Tech stack
+## Configure services
 
-- **Frontend:** React + Vite (plain CSS), `qrcode` for the join QR code
-- **Backend:** Node.js + Express + Socket.IO
-- **Quiz storage:** a JSON file on disk (`server/data/quizzes.json`) — quizzes persist across restarts
-- **Live game state:** in-memory — a running game (players, scores) lives only for that session
+The existing Supabase tables use text IDs. The SQL in [`supabase/migrations/20261212000000_quizzes_and_game_results.sql`](./supabase/migrations/20261212000000_quizzes_and_game_results.sql) is safe to apply where the tables already exist and enables RLS without creating duplicate tables.
 
-## How data is stored
+The server reads these variables from the root `.env` in local development and from Vercel Project Settings in deployments:
 
-There are two different kinds of data, stored differently:
+| Variable | Description |
+|---|---|
+| `APP_ENV` | Set to `development` locally and `production` on Vercel |
+| `NODE_ENV` | Set to `development` locally and `production` on Vercel |
+| `SUPABASE_URL` | Supabase project URL (`https://bngjmfrlibyejitvnewh.supabase.co`) |
+| `SUPABASE_SECRET_KEY` | Server-only Supabase secret key; never expose it with a `VITE_` prefix |
+| `UPSTASH_REDIS_REST_URL` | HTTPS URL for the Upstash Redis REST API |
+| `UPSTASH_REDIS_REST_TOKEN` | Server-only Upstash Redis REST token |
+| `QUIZIFY_ADMIN_PASSWORD` | Shared host password for quiz and result mutations |
+| `QUIZIFY_SESSION_SECRET` | Random secret of at least 32 characters for signing the admin cookie |
 
-| Data | Where | Persists? |
-|---|---|---|
-| **Quizzes** you build/import | `server/data/quizzes.json` on disk | **Yes** — survives refresh and server restart |
-| **Game results** (final standings, winner) | `server/data/results.json` on disk | **Yes** — saved automatically when a game ends |
-| **Live game state** (players, scores, current question) | server memory (RAM) | No — only during the game |
+`REDIS_URL` may remain in local configuration for other tools, but this application uses Upstash REST for serverless-compatible Redis commands. The Supabase publishable key is not configured in the frontend because the browser calls the Quizify API and does not connect directly to Supabase. If a future feature requires direct browser access, `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` can be added; never put the secret key or Redis credentials in a `VITE_` variable. Use long, unique values for both Quizify secrets.
 
-So your quizzes and your finished-game results are both saved and reusable. Only the in-progress game state is live-only.
+For compatibility with an already-configured deployment, the backend still accepts `SUPABASE_SERVICE_ROLE_KEY`, `QUIZAWS_ADMIN_PASSWORD`, and `QUIZAWS_SESSION_SECRET` as fallbacks. New deployments should use the Quizify names above. Legacy JSON migration paths also accept `QUIZAWS_DATA_DIR`.
 
-The `server/data/` folder is created automatically on first run and is git-ignored (your quizzes aren't committed to the repo).
+## Local development
 
-## Project structure
+Requires Node.js 20 or newer.
 
-```
-.
-├── package.json          # server deps + build/start scripts
-├── server/
-│   ├── index.js          # Express + Socket.IO server + REST API, serves client/dist in prod
-│   ├── game.js           # Game + GameManager: rooms, PIN, scoring, leaderboard
-│   ├── quizStore.js      # JSON-file quiz storage (CRUD)
-│   ├── resultsStore.js   # JSON-file game-results storage
-│   ├── csv.js            # CSV parse/build (import quizzes, export results)
-│   ├── sampleQuiz.js     # default quiz fallback
-│   └── data/             # created at runtime; quizzes.json + results.json (git-ignored)
-└── client/
-    ├── index.html
-    ├── vite.config.js    # dev proxy for /socket.io -> :3000
-    └── src/
-        ├── App.jsx        # routes between Home / Host / Player
-        ├── socket.js      # same-origin Socket.IO client
-        ├── styles.css
-        ├── components/
-        │   └── QRCode.jsx      # renders the join QR code
-        └── screens/
-            ├── Home.jsx
-            ├── MyQuizzes.jsx    # saved quizzes: Go Live / Edit / Delete / Create / Import
-            ├── QuizBuilder.jsx  # build/edit a quiz, saved to the server
-            ├── ImportQuiz.jsx   # import a quiz from a CSV sheet
-            ├── Results.jsx      # past results: history, standings, CSV download
-            ├── HostGame.jsx     # lobby (PIN + QR), live questions, reveal, results
-            └── PlayerGame.jsx   # join (PIN prefilled from QR), answer, see results
-```
+1. Keep real credentials in the ignored root `.env`; do not overwrite an existing file. If creating one, copy `.env.example` and fill in the Supabase secret, both Upstash REST variables, and Quizify secrets. The backend loads it through dotenv; Vercel-provided variables take precedence.
+2. Install the root and frontend dependencies:
 
-## CSV import format
-
-One question per row. A header row is optional (auto-detected). Columns:
-
-```
-question,answer1,answer2,answer3,answer4,correct,timeLimit
-What is the capital of France?,London,Paris,Berlin,Madrid,2,20
-Which planet is the Red Planet?,Venus,Mars,Jupiter,,2,20
-```
-
-- `answer3` / `answer4` are optional — leave blank for 2- or 3-option questions.
-- `correct` is the answer number (1–4) or a letter (A–D).
-- `timeLimit` (seconds, 5–120) is optional; defaults to 20.
-- Invalid rows are skipped and reported; valid rows still import.
-
-Download a ready-made template from the **Import from sheet** screen.
-
-## REST API
-
-Quizzes:
-- `GET /api/quizzes` — list saved quizzes (metadata)
-- `GET /api/quizzes/:id` — full quiz
-- `POST /api/quizzes` — create (or update if body has an `id`)
-- `POST /api/quizzes/import` — create from CSV (`{ title, csv }` or raw `text/csv` body)
-- `DELETE /api/quizzes/:id` — delete
-
-Results:
-- `GET /api/results` — list past game results
-- `GET /api/results/:id` — full standings for one game
-- `GET /api/results/:id/csv` — download that game's results as CSV
-- `DELETE /api/results/:id` — delete a saved result
-
-## Run locally
-
-Requires Node.js 18+.
-
-Install everything:
-
-```bash
-npm run install:all
-```
-
-### Option A — production-style (one server)
-
-Build the client, then start the server which serves it:
-
-```bash
-npm run build
-npm start
-```
-
-Open http://localhost:3000. Host on one browser/tab, join from others (or from phones on the same network using your machine's LAN IP, e.g. `http://192.168.1.20:3000`).
-
-### Option B — dev mode (hot reload)
-
-Two terminals:
-
-```bash
-# terminal 1 — backend on :3000
-npm run dev:server
-
-# terminal 2 — Vite dev server on :5173 (proxies websockets to :3000)
-npm run dev:client
-```
-
-Open http://localhost:5173.
-
-## How to use
-
-1. Click **Host a quiz**, build your questions, mark the correct answer for each, set time limits, then **Create game**.
-2. Share the 6-digit **PIN** shown on the lobby screen.
-3. Students open the site, click **Join a quiz**, enter the PIN and a nickname.
-4. When everyone's in, the host clicks **Start quiz**. Advance through questions from the host screen; the leaderboard shows between questions.
-
-## Deploying on AWS
-
-The app is a single Node process listening on `PORT` (default 3000) that serves both the web app and the websocket connection. Any AWS compute option that runs Node works. Two common paths:
-
-### Option 1 — EC2 (simplest to reason about)
-
-1. Launch an Amazon Linux 2023 (or Ubuntu) EC2 instance. In its **security group**, allow inbound **HTTP (80)** and **SSH (22)** from your IP. (Add **443** if you set up TLS.)
-2. SSH in and install Node 18+:
-   ```bash
-   # Amazon Linux 2023
-   sudo dnf install -y nodejs git
-   ```
-3. Clone your repo and build:
-   ```bash
-   git clone <your-repo-url> quizhost && cd quizhost
+   ```sh
    npm run install:all
-   npm run build
    ```
-4. Run it on port 80 with a process manager so it survives reboots/crashes:
-   ```bash
-   sudo npm install -g pm2
-   sudo PORT=80 pm2 start server/index.js --name quizhost
-   pm2 save
-   sudo pm2 startup   # follow the printed command to enable on boot
+
+3. Run the API and WebSocket server:
+
+   ```sh
+   npm run dev:server
    ```
-5. Visit `http://<your-ec2-public-ip>/`.
 
-For a domain + HTTPS, put an **Application Load Balancer** or **Nginx + Certbot** in front. If you use an ALB, enable **stickiness** on the target group (see WebSockets note below).
+4. In a second terminal, start Vite:
 
-### Option 2 — Elastic Beanstalk (managed)
+   ```sh
+   npm run dev:client
+   ```
 
-1. Ensure the app starts with `npm start` (it does) and reads `PORT` from the environment (it does — Beanstalk sets `PORT`).
-2. Commit `client/dist` **or** build during deploy. Simplest: build locally, then include `client/dist` in the bundle you upload (temporarily remove `client/dist` from `.gitignore`, or use a prebuild step / `.ebextensions` to run `npm run build`).
-3. Create an **Elastic Beanstalk** application, platform **Node.js**, and deploy the project zip.
-4. On the environment's load balancer, enable **session stickiness** (see below).
+Open `http://localhost:5173`. Vite proxies `/api` requests and WebSocket upgrades to the local Node server on port 3000. To run the production-style local server, use `npm run build` followed by `npm start`; it serves the frontend, API, and WebSocket endpoint from port 3000.
 
-### WebSockets note (important)
+## Deploy to Vercel
 
-Socket.IO uses sticky sessions when scaled behind a load balancer. For a single instance this doesn't matter. If you run **more than one instance** behind an ALB/ELB:
+1. Configure `APP_ENV=production`, `NODE_ENV=production`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `QUIZIFY_ADMIN_PASSWORD`, and `QUIZIFY_SESSION_SECRET` in the target Vercel environments. Never put credentials in `vercel.json`.
+2. Import the repository into Vercel with the repository root as the project root. Keep the included [`vercel.json`](./vercel.json): it installs both lockfiles, builds Vite into `client/dist`, routes `/api/*` to Node Functions, and assigns the WebSocket function a 300-second maximum duration.
+3. Ensure Vercel Fluid Compute/WebSocket support is enabled for the project and that the selected plan permits the configured function duration.
+4. Deploy. The client uses same-origin REST requests and `wss://<deployment-host>/api/ws` on HTTPS. No separate frontend API URL is required.
+5. Check `https://<deployment-host>/api/health`. Sign in with `QUIZIFY_ADMIN_PASSWORD` when first creating, editing, importing, or deleting content.
 
-- Enable **target group stickiness** (duration-based cookie), and
-- Add the **Socket.IO Redis adapter** (`@socket.io/redis-adapter` + an ElastiCache Redis) so game rooms are shared across instances.
+Do not add a catch-all SPA rewrite ahead of `/api/*`; the app currently uses the root path and query-string PINs, so no additional page rewrite is needed.
 
-Game state here is in-memory, so a single instance is the simplest correct setup. Scale vertically (bigger instance) first; move to the Redis adapter only when you truly need multiple instances.
+WebSocket functions are duration-limited. Clients use exponential-backoff reconnect and restore host/player sessions from a per-tab session token; the game, scores, streaks, answers, and question timer are restored from Redis. Each function instance independently reads the Redis event stream and delivers events to its local sockets. This requires working Supabase and Upstash credentials and Vercel's supported WebSocket runtime. See [Vercel's WebSocket Functions documentation](https://vercel.com/docs/functions/websockets) for current platform limits and Fluid Compute requirements.
 
-## Notes & limits
+## Migrate existing JSON data
 
-- **Quizzes persist; live games don't.** Your saved quizzes live in `server/data/quizzes.json` and survive restarts. A game in progress (players/scores) is in memory only, so restarting mid-game ends it. Fine for classroom-style use.
-- **Backing up quizzes:** copy `server/data/quizzes.json` somewhere safe if they matter. On EC2, this file lives on the instance's disk — it survives reboots and app restarts, but is lost if you **terminate** the instance. For durable, instance-independent storage, move to DynamoDB (ask and it can be wired in).
-- **Player capacity** is bounded by the instance's memory/CPU/connection limits. A single modest instance comfortably handles 100–200 students; use a larger instance (and the Redis adapter for multi-instance) for very large audiences.
-- No authentication — anyone with the site can host. Add auth if you expose it publicly and want to restrict hosting.
+The migration script preserves text IDs and timestamps, backs up source files to `.pre-supabase.bak` (without overwriting an existing backup), inserts only missing records, and verifies that all source IDs are present. It does not remove or modify the original JSON files:
+
+```sh
+QUIZIFY_DATA_DIR=/path/to/old/server-data npm run migrate:json
+```
+
+The directory must contain `quizzes.json` and `results.json` in the old `{ "quizzes": [...] }` and `{ "results": [...] }` formats. If the files are under the old default `server/data/`, omit `QUIZIFY_DATA_DIR`. The legacy `QUIZAWS_DATA_DIR` name remains accepted for existing local data directories. Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` before running it. No data migration has been run yet.
+
+## API and event compatibility
+
+REST responses retain the existing `{ quizzes }`, `{ quiz }`, `{ results }`, `{ result }`, `{ ok }`, and CSV formats. The endpoint set is:
+
+- `GET /api/health`
+- `GET /api/quizzes`, `GET /api/quizzes/:id`, `POST /api/quizzes`, `POST /api/quizzes/import`, `DELETE /api/quizzes/:id`
+- `GET /api/results`, `GET /api/results/:id`, `GET /api/results/:id/csv`, `DELETE /api/results/:id`
+- `GET|POST|DELETE /api/admin/session` for host-password sessions
+
+Quiz creation/edit/import and quiz/result deletion require the shared host password. Read endpoints and CSV exports remain public as in the original app.
+
+The native WebSocket adapter preserves the game events: `host:create`, `player:join`, `host:next`, `host:endQuestion`, and `player:answer`; outbound events remain `lobby:update`, `question:show`, `question:results`, `player:result`, `answers:count`, `answers:allIn`, `game:ended`, and `game:aborted`. Requests use `{ type: "event", event, payload, requestId }`; replies use acknowledgements keyed by `requestId`. The client wrapper keeps the existing `socket.on/off/once/emit` interface used by the game screens.
+
+CSV import accepts `{ title, csv }` as JSON or raw CSV and preserves row warnings. Results remain downloadable through `/api/results/:id/csv`.
+
+## Security and operational limitations
+
+- This app has no user accounts or ownership model. The single configured host password protects content mutations, not individual users. Anyone with that password can manage all quizzes/results; anyone with a live game reconnection token can control that session. Do not share either credential.
+- Joining a game does not require an account. Game PINs are six digits and join/create attempts are rate-limited through Redis.
+- RLS is enabled on both Supabase tables with no anonymous policies; only the server-side Supabase secret key is used.
+- Redis game data and sessions expire after two hours; presence keys expire after 90 seconds without heartbeat. Redis Stream history is capped and is not an event archive. Reconnection restores from the latest game snapshot, not by replaying every missed event.
+- Local startup validates required server environment variables. `npm test` uses mocked upstream responses and does not verify a live Vercel deployment, external service credentials, cross-instance event delivery, or function-duration expiry. Those behaviors must be smoke-tested against the configured Vercel, Supabase, and Upstash projects before production use.
+
+## Tests and build
+
+```sh
+npm test
+npm run build
+```
+
+See [`MIGRATION_COMPATIBILITY.md`](./MIGRATION_COMPATIBILITY.md) for the source-derived route/event compatibility inventory.

@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { adminFetch } from "../adminApi.js";
 
 // Import a quiz from a CSV sheet: upload a .csv file OR paste rows.
 // Also offers a downloadable template so hosts know the exact format.
@@ -46,25 +47,53 @@ export default function ImportQuiz({ onImported, onExit }) {
       return;
     }
     setBusy(true);
+
+    let response;
     try {
-      const res = await fetch("/api/quizzes/import", {
+      response = await adminFetch("/api/quizzes/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: title.trim() || "Imported Quiz", csv }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Import failed.");
-        setWarnings(data.warnings || []);
-        return;
-      }
-      // Success. Surface any per-row warnings but still proceed.
-      onImported(data.quiz, data.warnings || []);
-    } catch {
-      setError("Import failed. Is the server running?");
-    } finally {
+    } catch (requestError) {
+      setError(
+        requestError instanceof TypeError
+          ? "Backend unavailable: couldn't reach the Quizify API. Check the service status and deployment logs."
+          : `Could not send the import request: ${requestError.message}`
+      );
       setBusy(false);
+      return;
     }
+
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      const contentType = response.headers.get("content-type") || "";
+      const endpointMissing = response.status === 404 || !contentType.includes("application/json");
+      setError(endpointMissing
+        ? "The quiz import API did not return JSON. The frontend may be deployed without the Express backend."
+        : `The server returned an invalid response (HTTP ${response.status}). Check that the backend is deployed correctly.`
+      );
+      setBusy(false);
+      return;
+    }
+
+    if (!response.ok) {
+      const message =
+        data.error ||
+        (response.status === 404
+          ? "The quiz import API endpoint was not found. Deploy the Express backend with the frontend."
+          : `The server rejected the import (HTTP ${response.status}).`);
+      setError(message);
+      setWarnings(data.warnings || []);
+      setBusy(false);
+      return;
+    }
+
+    // Success. Surface any per-row warnings but still proceed.
+    onImported(data.quiz, data.warnings || []);
+    setBusy(false);
   }
 
   return (
@@ -110,7 +139,7 @@ export default function ImportQuiz({ onImported, onExit }) {
           style={{ fontFamily: "monospace", fontSize: "0.9rem" }}
         />
 
-        {error && <div className="error">{error}</div>}
+        {error && <div className="error" role="alert">{error}</div>}
         {warnings.length > 0 && (
           <div className="warn">
             <strong>Some rows were skipped:</strong>

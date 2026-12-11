@@ -64,6 +64,22 @@ export default function HostGame({ onExit }) {
   const timerRef = useRef(null);
 
   useEffect(() => {
+    const restoreSession = (session) => {
+      if (session.role !== "host") return;
+      setPin(session.pin);
+      setTitle(session.title);
+      setPlayers(session.players || []);
+      setQuestion(session.question);
+      setResults(session.results);
+      setFinalBoard(session.leaderboard || []);
+      setAnswerCount({ answered: session.answers || 0, total: session.total || 0 });
+      setPhase(session.phase);
+      if (session.phase === "question") {
+        if (session.secondsLeft > 0) startTimer(session.secondsLeft);
+        else endQuestion();
+      }
+    };
+
     socket.on("lobby:update", ({ players }) => setPlayers(players));
     socket.on("answers:count", (c) => setAnswerCount(c));
     socket.on("answers:allIn", () => endQuestion());
@@ -72,11 +88,17 @@ export default function HostGame({ onExit }) {
       setResults(r);
       setPhase("reveal");
     });
-    socket.on("game:ended", ({ leaderboard }) => {
+    socket.on("game:ended", ({ leaderboard, resultsSaved }) => {
       stopTimer();
       setFinalBoard(leaderboard);
+      setGameError(
+        resultsSaved === false
+          ? "The game finished, but its results could not be saved. Check persistent storage configuration."
+          : ""
+      );
       setPhase("ended");
     });
+    socket.on("session:restored", restoreSession);
 
     return () => {
       socket.off("lobby:update");
@@ -84,6 +106,7 @@ export default function HostGame({ onExit }) {
       socket.off("answers:allIn");
       socket.off("question:results");
       socket.off("game:ended");
+      socket.off("session:restored", restoreSession);
       stopTimer();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -136,12 +159,18 @@ export default function HostGame({ onExit }) {
     };
     socket.once("question:show", showQuestion);
     socket.emit("host:next", {}, (res) => {
+      if (!res?.ok) setGameError(res?.error || "Could not advance the game.");
+      else setGameError("");
       if (!res?.ok || res.ended) socket.off("question:show", showQuestion);
     });
   }
 
   function endQuestion() {
-    socket.emit("host:endQuestion", {}, () => {});
+    socket.emit("host:endQuestion", {}, (response) => {
+      if (!response?.ok && response?.error !== "No active question.") {
+        setGameError(response?.error || "Could not end the question.");
+      }
+    });
   }
 
   // Join URL for the QR code: same origin, prefilled with the PIN.
@@ -197,9 +226,9 @@ export default function HostGame({ onExit }) {
   if (phase === "lobby") {
     return (
       <div className="screen center">
-        <div className="hero-brand"><span className="brand-mark" aria-hidden="true">Q</span> QUIZAWS LIVE</div>
+        <div className="hero-brand"><span className="brand-mark" aria-hidden="true">Q</span> QUIZIFY LIVE</div>
         <h1 className="brand">{title}</h1>
-        <p className="subtitle">Players can scan to join or enter your game PIN at QUIZAWS.</p>
+        <p className="subtitle">Players can scan to join or enter your game PIN at Quizify.</p>
 
         <div className="lobby-join">
           <div className="pin-block">
@@ -262,6 +291,7 @@ export default function HostGame({ onExit }) {
           ))}
         </div>
         <div style={{ height: 20 }} />
+        {gameError && <div className="error" role="alert">{gameError}</div>}
         <button className="btn-secondary" onClick={endQuestion}>
           Skip / end question
         </button>
@@ -299,6 +329,7 @@ export default function HostGame({ onExit }) {
         <h2 style={{ marginTop: 28 }}>Leaderboard</h2>
         <Leaderboard players={results.leaderboard} />
 
+        {gameError && <div className="error" role="alert">{gameError}</div>}
         <button className="btn-primary" style={{ maxWidth: 300 }} onClick={nextQuestion}>
           {question.index + 1 >= question.total ? "Show final results" : "Next question"}
         </button>
@@ -313,6 +344,7 @@ export default function HostGame({ onExit }) {
         <div className="hero-brand"><span className="brand-mark" aria-hidden="true">Q</span> GAME COMPLETE</div>
         <h1 className="brand">🏆 Final results</h1>
         {finalBoard[0] && <p className="subtitle">A huge round of applause for {finalBoard[0].name}!</p>}
+        {gameError && <div className="error" role="alert">{gameError}</div>}
         <Leaderboard players={finalBoard} />
         <button className="btn-primary" style={{ maxWidth: 300 }} onClick={() => setPhase("list")}>
           Back to my quizzes

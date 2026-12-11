@@ -27,12 +27,29 @@ export default function PlayerGame({ onExit }) {
   const [title, setTitle] = useState("");
   const [question, setQuestion] = useState(null);
   const [result, setResult] = useState(null);
+  const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [message, setMessage] = useState("");
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState(null);
   const [joining, setJoining] = useState(false);
 
   useEffect(() => {
+    const restoreSession = (session) => {
+      if (session.role !== "player") return;
+      setPin(session.pin);
+      setName(session.name || "");
+      setTitle(session.title || "");
+      setQuestion(session.question);
+      setResult(session.result);
+      setScore(session.score || 0);
+      setStreak(session.streak || 0);
+      setSecondsLeft(session.secondsLeft || 0);
+      setPhase(session.phase === "lobby" ? "waiting" : session.phase);
+      setSelectedAnswer(session.phase === "answered" ? true : null);
+      setError("");
+    };
+
     socket.on("question:show", (q) => {
       setQuestion(q);
       setResult(null);
@@ -43,6 +60,8 @@ export default function PlayerGame({ onExit }) {
     });
     socket.on("player:result", (r) => {
       setResult(r);
+      setScore(r.score);
+      setStreak(r.streak);
       setPhase("result");
     });
     socket.on("game:ended", () => {
@@ -52,12 +71,14 @@ export default function PlayerGame({ onExit }) {
       setMessage(reason || "The game ended.");
       setPhase("ended");
     });
+    socket.on("session:restored", restoreSession);
 
     return () => {
       socket.off("question:show");
       socket.off("player:result");
       socket.off("game:ended");
       socket.off("game:aborted");
+      socket.off("session:restored", restoreSession);
     };
   }, []);
 
@@ -94,10 +115,10 @@ export default function PlayerGame({ onExit }) {
     setSelectedAnswer(index);
     socket.emit("player:answer", { answerIndex: index }, (res) => {
       if (res && res.ok) {
-        setPhase("answered");
+        setPhase((current) => current === "question" ? "answered" : current);
       } else {
         setSelectedAnswer(null);
-        setError("That answer could not be submitted. Please try again.");
+        setError(res?.error || "That answer could not be submitted. Please try again.");
       }
     });
   }
@@ -107,7 +128,7 @@ export default function PlayerGame({ onExit }) {
   if (phase === "join") {
     return (
       <div className="screen center">
-        <div className="hero-brand"><span className="brand-mark" aria-hidden="true">Q</span> QUIZAWS</div>
+        <div className="hero-brand"><span className="brand-mark" aria-hidden="true">Q</span> Quizify</div>
         <h1 className="brand">Ready to play?</h1>
         <p className="subtitle">Enter the game PIN and pick a name to jump in.</p>
         <div className="card">
@@ -150,12 +171,12 @@ export default function PlayerGame({ onExit }) {
   if (phase === "waiting") {
     return (
       <div className="screen center">
-        <div className="hero-brand"><span className="brand-mark" aria-hidden="true">Q</span> QUIZAWS</div>
+        <div className="hero-brand"><span className="brand-mark" aria-hidden="true">Q</span> Quizify</div>
         <h1 className="brand">You're in!</h1>
         <p className="subtitle">{title}</p>
         <div className="big-status">Get ready to play<span className="loading-dots" aria-hidden="true">…</span></div>
         <p className="subtitle">The host will start the first question soon.</p>
-        <span className="player-chip">{name}</span>
+        <span className="player-chip">{name} · {score.toLocaleString()} pts</span>
       </div>
     );
   }
@@ -166,6 +187,7 @@ export default function PlayerGame({ onExit }) {
         <div className="question-header">
           <div className="row">
             <span className="count-pill">Q{question.index + 1} / {question.total}</span>
+            <span className="count-pill">{score.toLocaleString()} pts</span>
             <span className="spacer" />
             <div className={`timer ${secondsLeft <= 5 ? "urgent" : ""}`} aria-label={`${secondsLeft} seconds left`}>{secondsLeft}</div>
           </div>
@@ -194,7 +216,7 @@ export default function PlayerGame({ onExit }) {
     return (
       <div className="screen center">
         <div className="big-status">Answer locked in <span aria-hidden="true">✓</span></div>
-        <p className="subtitle">Nice one, {name}. Waiting for the other players…</p>
+        <p className="subtitle">Nice one, {name}. You have {score.toLocaleString()} points{streak > 1 ? ` and a ${streak}-answer streak` : ""}. Waiting for the other players…</p>
         <div className="player-chip">Your answer is in</div>
       </div>
     );

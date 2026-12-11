@@ -1,76 +1,91 @@
-// Persistent storage for finished game results.
-// Each record: who played, their scores, the winner, when it happened.
-const fs = require("fs");
-const path = require("path");
+// Persistent Supabase storage for finished game results.
 const crypto = require("crypto");
-
-const DATA_DIR = path.join(__dirname, "data");
-const DATA_FILE = path.join(DATA_DIR, "results.json");
-
-function ensureFile() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(DATA_FILE)) {
-    fs.writeFileSync(DATA_FILE, JSON.stringify({ results: [] }, null, 2));
-  }
-}
-
-function readAll() {
-  ensureFile();
-  try {
-    const parsed = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
-    return Array.isArray(parsed.results) ? parsed.results : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeAll(results) {
-  ensureFile();
-  fs.writeFileSync(DATA_FILE, JSON.stringify({ results }, null, 2));
-}
+const { getSupabaseClient, query } = require("./supabaseClient");
 
 const resultsStore = {
-  // Save a finished game. `standings` is a sorted array of { name, score }.
-  save({ quizTitle, standings, playerCount }) {
-    const results = readAll();
-    const record = {
-      id: crypto.randomUUID(),
-      quizTitle: String(quizTitle || "Untitled Quiz").slice(0, 120),
-      playedAt: new Date().toISOString(),
-      playerCount: playerCount ?? standings.length,
-      winner: standings[0] ? standings[0].name : null,
-      standings: standings.map((s, i) => ({
-        rank: i + 1,
-        name: s.name,
-        score: s.score,
-      })),
+  async save({ id, quizTitle, standings, playerCount, playedAt }) {
+    const recordId = id || crypto.randomUUID();
+    const resultTimestamp = playedAt || new Date().toISOString();
+    const normalizedStandings = standings.map((standing, index) => ({
+      rank: index + 1,
+      name: standing.name,
+      score: standing.score,
+    }));
+    const result = await query(
+      getSupabaseClient()
+        .from("game_results")
+        .upsert(
+          {
+            id: recordId,
+            quiz_title: String(quizTitle || "Untitled Quiz").slice(0, 120),
+            played_at: resultTimestamp,
+            player_count: playerCount ?? standings.length,
+            winner: standings[0] ? standings[0].name : null,
+            standings: normalizedStandings,
+          },
+          { onConflict: "id" }
+        )
+        .select("id,quiz_title,played_at,player_count,winner,standings")
+        .single()
+    );
+    if (!result) throw new Error("Supabase did not return the saved game result.");
+    return {
+      id: result.id,
+      quizTitle: result.quiz_title,
+      playedAt: result.played_at,
+      playerCount: result.player_count,
+      winner: result.winner,
+      standings: result.standings,
     };
-    results.unshift(record); // newest first
-    writeAll(results);
-    return record;
   },
 
-  // Lightweight list for the history screen.
-  list() {
-    return readAll().map((r) => ({
-      id: r.id,
-      quizTitle: r.quizTitle,
-      playedAt: r.playedAt,
-      playerCount: r.playerCount,
-      winner: r.winner,
+  async list() {
+    const results = await query(
+      getSupabaseClient()
+        .from("game_results")
+        .select("id,quiz_title,played_at,player_count,winner")
+        .order("played_at", { ascending: false })
+    );
+    return results.map((result) => ({
+      id: result.id,
+      quizTitle: result.quiz_title,
+      playedAt: result.played_at,
+      playerCount: result.player_count,
+      winner: result.winner,
     }));
   },
 
-  get(id) {
-    return readAll().find((r) => r.id === id) || null;
+  async get(id) {
+    if (typeof id !== "string" || !id || id.length > 200) return null;
+    const result = await query(
+      getSupabaseClient()
+        .from("game_results")
+        .select("id,quiz_title,played_at,player_count,winner,standings")
+        .eq("id", id)
+        .maybeSingle()
+    );
+    if (!result) return null;
+    return {
+      id: result.id,
+      quizTitle: result.quiz_title,
+      playedAt: result.played_at,
+      playerCount: result.player_count,
+      winner: result.winner,
+      standings: result.standings,
+    };
   },
 
-  remove(id) {
-    const all = readAll();
-    const next = all.filter((r) => r.id !== id);
-    const removed = next.length !== all.length;
-    if (removed) writeAll(next);
-    return removed;
+  async remove(id) {
+    if (typeof id !== "string" || !id || id.length > 200) return false;
+    const removed = await query(
+      getSupabaseClient()
+        .from("game_results")
+        .delete()
+        .eq("id", id)
+        .select("id")
+        .maybeSingle()
+    );
+    return Boolean(removed);
   },
 };
 

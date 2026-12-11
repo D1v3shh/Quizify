@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { adminFetch } from "../adminApi.js";
 
 // Create or edit a quiz in the browser, then SAVE it to the server so it
 // persists across refreshes and restarts. Saving returns to the quiz list.
@@ -30,6 +31,10 @@ export default function QuizBuilder({ editId, onSaved, onExit }) {
       try {
         const res = await fetch(`/api/quizzes/${editId}`);
         const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || "Could not load that quiz.");
+          return;
+        }
         if (data.quiz) {
           setTitle(data.quiz.title);
           // Pad answers back to 4 slots for editing convenience.
@@ -109,7 +114,7 @@ export default function QuizBuilder({ editId, onSaved, onExit }) {
     if (!quiz) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/quizzes", {
+      const res = await adminFetch("/api/quizzes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(editId ? { ...quiz, id: editId } : quiz),

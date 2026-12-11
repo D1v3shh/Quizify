@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { adminFetch } from "../adminApi.js";
 
 // Past game results: a list of finished games (who won, when, how many players),
 // with a detail view showing full standings and a CSV download.
@@ -17,11 +18,11 @@ export default function Results({ onExit }) {
     setError("");
     try {
       const res = await fetch("/api/results");
-      if (!res.ok) throw new Error("Request failed");
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not load results.");
       setResults(data.results || []);
-    } catch {
-      setError("Could not load results.");
+    } catch (loadError) {
+      setError(loadError.message || "Could not load results.");
     } finally {
       setLoading(false);
     }
@@ -34,22 +35,25 @@ export default function Results({ onExit }) {
   async function open(id) {
     try {
       const res = await fetch(`/api/results/${id}`);
-      if (!res.ok) throw new Error("Request failed");
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not open that result.");
       setSelected(data.result);
-    } catch {
-      setError("Could not open that result.");
+    } catch (openError) {
+      setError(openError.message || "Could not open that result.");
     }
   }
 
   async function remove(id) {
     if (!confirm("Delete this result?")) return;
     try {
-      const response = await fetch(`/api/results/${id}`, { method: "DELETE" });
-      if (!response.ok) throw new Error("Request failed");
+      const response = await adminFetch(`/api/results/${id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "Could not delete that result.");
+      }
       setResults((prev) => prev.filter((r) => r.id !== id));
-    } catch {
-      setError("Could not delete that result.");
+    } catch (deleteError) {
+      setError(deleteError.message || "Could not delete that result.");
     }
   }
 
@@ -121,7 +125,7 @@ export default function Results({ onExit }) {
       <div className="card wide">
         <div className="row">
           <div>
-            <div className="hero-brand"><span className="brand-mark" aria-hidden="true">Q</span> QUIZAWS</div>
+            <div className="hero-brand"><span className="brand-mark" aria-hidden="true">Q</span> Quizify</div>
             <h1 style={{ fontSize: "2.3rem" }}>Game history</h1>
             <p style={{ color: "var(--muted-ink)", margin: "8px 0 0" }}>Relive the highlights and download your final scores.</p>
           </div>
