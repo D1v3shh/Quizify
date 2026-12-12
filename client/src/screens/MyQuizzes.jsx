@@ -5,6 +5,7 @@ import DashboardIcon from "../components/DashboardIcon.jsx";
 
 export default function MyQuizzes({
   error: gameError,
+  importFeedback,
   onGoLive,
   onCreate,
   onImport,
@@ -84,6 +85,22 @@ export default function MyQuizzes({
 
       {gameError && <div className="dashboard-alert error" role="alert">{gameError}</div>}
       {error && <div className="dashboard-alert error" role="alert">{error}</div>}
+      {importFeedback && (
+        <div className="dashboard-alert dashboard-import-success" role="status">
+          <DashboardIcon name="sparkles" />
+          <div>
+            <strong>Import complete</strong>
+            <span>{importFeedback.message}</span>
+            {importFeedback.warnings?.length > 0 && (
+              <ul>
+                {importFeedback.warnings.slice(0, 8).map((warning, index) => (
+                  <li key={index}>{warning}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="dashboard-library-toolbar">
         {!loading && (

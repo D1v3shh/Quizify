@@ -61,6 +61,7 @@ export default function HostGame({ onExit, onResults, initialPhase = "list" }) {
   const [answerCount, setAnswerCount] = useState({ answered: 0, total: 0 });
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [gameError, setGameError] = useState("");
+  const [importFeedback, setImportFeedback] = useState(null);
   const timerRef = useRef(null);
 
   useEffect(() => {
@@ -188,6 +189,7 @@ export default function HostGame({ onExit, onResults, initialPhase = "list" }) {
     return (
       <MyQuizzes
         error={gameError}
+        importFeedback={importFeedback}
         onGoLive={goLive}
         onCreate={() => {
           setEditId(null);
@@ -206,12 +208,12 @@ export default function HostGame({ onExit, onResults, initialPhase = "list" }) {
   if (phase === "import") {
     return (
       <ImportQuiz
-        onImported={(_quiz, warnings) => {
-          if (warnings && warnings.length) {
-            alert(
-              "Imported with some skipped rows:\n\n" + warnings.slice(0, 8).join("\n")
-            );
-          }
+        onImported={(quiz, warnings) => {
+          const questionCount = quiz.questions?.length || quiz.questionCount || 0;
+          setImportFeedback({
+            message: `"${quiz.title}" imported successfully with ${questionCount} question${questionCount === 1 ? "" : "s"}.`,
+            warnings,
+          });
           setPhase("list");
         }}
         onExit={() => setPhase("list")}

@@ -2,7 +2,7 @@ import React from "react";
 import DashboardShell from "../components/DashboardShell.jsx";
 import DashboardIcon from "../components/DashboardIcon.jsx";
 
-export default function Home({ onHost, onJoin, onResults, onCreate }) {
+export default function Home({ onHost, onJoin, onResults, onCreate, onImport }) {
   function navigate(destination) {
     if (destination === "quizzes") onHost();
     if (destination === "results") onResults();
@@ -16,10 +16,16 @@ export default function Home({ onHost, onJoin, onResults, onCreate }) {
           <h1>Make learning<br className="desktop-break" /> a little more lively.</h1>
           <p>Build a quiz, bring everyone together, and make every answer count.</p>
         </div>
-        <button className="dashboard-button dashboard-button-primary" type="button" onClick={onCreate}>
-          <DashboardIcon name="plus" />
-          Create quiz
-        </button>
+        <div className="dashboard-welcome-actions">
+          <button className="dashboard-button dashboard-button-primary" type="button" onClick={onCreate}>
+            <DashboardIcon name="plus" />
+            Create quiz
+          </button>
+          <button className="dashboard-button dashboard-button-secondary" type="button" onClick={onImport}>
+            <DashboardIcon name="upload" />
+            Import CSV
+          </button>
+        </div>
       </section>
 
       <section className="dashboard-feature-card" aria-label="Create and host a quiz">

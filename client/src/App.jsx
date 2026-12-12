@@ -44,12 +44,17 @@ export default function App() {
     setMode("home");
   };
 
-  const isHostMode = mode === "host" || mode === "host-create";
+  const isHostMode = mode === "host" || mode === "host-create" || mode === "host-import";
+  const hostInitialPhase = mode === "host-create"
+    ? "build"
+    : mode === "host-import"
+      ? "import"
+      : "list";
   const screen = isHostMode
     ? (
       <HostGame
         key={mode}
-        initialPhase={mode === "host-create" ? "build" : "list"}
+        initialPhase={hostInitialPhase}
         onExit={exitSession}
         onResults={() => setMode("results")}
       />
@@ -64,6 +69,7 @@ export default function App() {
         : <Home
             onHost={() => setMode("host")}
             onCreate={() => setMode("host-create")}
+            onImport={() => setMode("host-import")}
             onJoin={() => setMode("player")}
             onResults={() => setMode("results")}
           />;
