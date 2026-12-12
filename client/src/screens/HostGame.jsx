@@ -49,7 +49,13 @@ function Leaderboard({ players }) {
 //   "question" -> question is live, players answering
 //   "reveal"   -> show correct answer + leaderboard
 //   "ended"    -> final leaderboard
-export default function HostGame({ onExit, onResults, initialPhase = "list" }) {
+export default function HostGame({
+  onExit,
+  onResults,
+  initialPhase = "list",
+  initialImportFile = null,
+  onInitialImportFileConsumed,
+}) {
   const [phase, setPhase] = useState(initialPhase);
   const [editId, setEditId] = useState(null);
   const [pin, setPin] = useState("");
@@ -208,6 +214,8 @@ export default function HostGame({ onExit, onResults, initialPhase = "list" }) {
   if (phase === "import") {
     return (
       <ImportQuiz
+        initialFile={initialImportFile}
+        onInitialFileConsumed={onInitialImportFileConsumed}
         onImported={(quiz, warnings) => {
           const questionCount = quiz.questions?.length || quiz.questionCount || 0;
           setImportFeedback({

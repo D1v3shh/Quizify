@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "../adminApi.js";
 import DashboardShell from "../components/DashboardShell.jsx";
 import DashboardIcon from "../components/DashboardIcon.jsx";
@@ -10,7 +10,13 @@ const TEMPLATE =
   "Which planet is the Red Planet?,Venus,Mars,Jupiter,,2,20\n" +
   "What is 7 x 8?,54,56,62,48,2,15\n";
 
-export default function ImportQuiz({ onImported, onExit, onNavigate }) {
+export default function ImportQuiz({
+  onImported,
+  onExit,
+  onNavigate,
+  initialFile = null,
+  onInitialFileConsumed,
+}) {
   const [title, setTitle] = useState("");
   const [csv, setCsv] = useState("");
   const [fileName, setFileName] = useState("");
@@ -21,13 +27,14 @@ export default function ImportQuiz({ onImported, onExit, onNavigate }) {
   const fileRef = useRef(null);
   const titleEdited = useRef(false);
   const importing = useRef(false);
+  const initialFileRead = useRef(null);
   const preview = useMemo(
     () => previewQuizCsv(csv, title.trim() || "Imported Quiz"),
     [csv, title]
   );
   const questionCount = preview.quiz?.questions.length || 0;
 
-  async function readFile(file) {
+  const readFile = useCallback(async (file) => {
     setError("");
     setApiWarnings([]);
     if (!file.name.toLowerCase().endsWith(".csv")) {
@@ -42,7 +49,14 @@ export default function ImportQuiz({ onImported, onExit, onNavigate }) {
     } catch {
       setError("Could not read that file. Try selecting it again.");
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!initialFile || initialFileRead.current === initialFile) return;
+    initialFileRead.current = initialFile;
+    void readFile(initialFile);
+    onInitialFileConsumed?.();
+  }, [initialFile, onInitialFileConsumed, readFile]);
 
   function onFileChange(event) {
     const file = event.target.files?.[0];

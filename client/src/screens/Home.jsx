@@ -1,11 +1,19 @@
-import React from "react";
+import React, { useRef } from "react";
 import DashboardShell from "../components/DashboardShell.jsx";
 import DashboardIcon from "../components/DashboardIcon.jsx";
 
-export default function Home({ onHost, onJoin, onResults, onCreate, onImport }) {
+export default function Home({ onHost, onJoin, onResults, onCreate, onImportFile }) {
+  const importFileRef = useRef(null);
+
   function navigate(destination) {
     if (destination === "quizzes") onHost();
     if (destination === "results") onResults();
+  }
+
+  function onImportFileChange(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) onImportFile(file);
   }
 
   return (
@@ -21,10 +29,22 @@ export default function Home({ onHost, onJoin, onResults, onCreate, onImport }) 
             <DashboardIcon name="plus" />
             Create quiz
           </button>
-          <button className="dashboard-button dashboard-button-secondary" type="button" onClick={onImport}>
+          <button
+            className="dashboard-button dashboard-button-secondary"
+            type="button"
+            onClick={() => importFileRef.current?.click()}
+          >
             <DashboardIcon name="upload" />
             Import CSV
           </button>
+          <input
+            ref={importFileRef}
+            className="dashboard-file-input"
+            type="file"
+            accept=".csv,text/csv"
+            aria-label="Choose a CSV file to import"
+            onChange={onImportFileChange}
+          />
         </div>
       </section>
 

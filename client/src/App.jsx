@@ -19,6 +19,7 @@ function initialMode() {
 
 export default function App() {
   const [mode, setMode] = useState(initialMode());
+  const [pendingImportFile, setPendingImportFile] = useState(null);
   const [connectionState, setConnectionState] = useState(
     socket.connected ? "connected" : "connecting"
   );
@@ -50,11 +51,17 @@ export default function App() {
     : mode === "host-import"
       ? "import"
       : "list";
+  const startImport = (file) => {
+    setPendingImportFile(file);
+    setMode("host-import");
+  };
   const screen = isHostMode
     ? (
       <HostGame
         key={mode}
         initialPhase={hostInitialPhase}
+        initialImportFile={mode === "host-import" ? pendingImportFile : null}
+        onInitialImportFileConsumed={() => setPendingImportFile(null)}
         onExit={exitSession}
         onResults={() => setMode("results")}
       />
@@ -69,7 +76,7 @@ export default function App() {
         : <Home
             onHost={() => setMode("host")}
             onCreate={() => setMode("host-create")}
-            onImport={() => setMode("host-import")}
+            onImportFile={startImport}
             onJoin={() => setMode("player")}
             onResults={() => setMode("results")}
           />;
