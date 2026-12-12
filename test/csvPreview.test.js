@@ -31,6 +31,20 @@ test("empty CSV and a header with missing columns are rejected", () => {
   assert.ok(missingColumns.errors.some((error) => /answer2/.test(error)));
 });
 
+test("client and server reject malformed headers and malformed quoting consistently", () => {
+  const invalidHeader = "question,answer1,answer2,answer3,wrong,correct,timeLimit\nQ,A,B,C,D,1,20";
+  const preview = previewQuizCsv(invalidHeader);
+  const imported = csvToQuiz(invalidHeader);
+  assert.equal(preview.quiz, null);
+  assert.equal(imported.quiz, null);
+  assert.match(preview.errors[0], /Column 5 must be answer4/);
+  assert.equal(imported.warnings[0], preview.errors[0]);
+
+  const malformed = '"Unclosed question,Yes,No,,,1,20';
+  assert.match(previewQuizCsv(malformed).errors[0], /missing its closing quote/i);
+  assert.match(csvToQuiz(malformed).warnings[0], /missing its closing quote/i);
+});
+
 test("rows with missing answers are reported and cannot create an empty quiz", () => {
   const preview = previewQuizCsv(`${HEADER}\nOnly one answer,Yes,,,,1,20\n`);
 

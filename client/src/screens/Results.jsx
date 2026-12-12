@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { adminFetch } from "../adminApi.js";
 import DashboardShell from "../components/DashboardShell.jsx";
 import DashboardIcon from "../components/DashboardIcon.jsx";
@@ -7,7 +7,10 @@ export default function Results({ onExit, onQuizzes }) {
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
   const [selected, setSelected] = useState(null);
+  const [deletingIds, setDeletingIds] = useState(() => new Set());
+  const deletingIdsRef = useRef(new Set());
   const topStandings = selected?.standings.slice(0, 3) || [];
   const podiumStandings = topStandings.length > 1
     ? [topStandings[1], topStandings[0], topStandings[2]].filter(Boolean)
@@ -44,16 +47,29 @@ export default function Results({ onExit, onQuizzes }) {
   }
 
   async function remove(id) {
+    if (deletingIdsRef.current.has(id)) return;
     if (!confirm("Delete this result?")) return;
+    deletingIdsRef.current.add(id);
+    setDeletingIds(new Set(deletingIdsRef.current));
+    setError("");
+    setStatus("");
     try {
-      const response = await adminFetch(`/api/results/${id}`, { method: "DELETE" });
+      const response = await adminFetch(`/api/results/${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || "Could not delete that result.");
+        throw new Error(data.error || `Could not delete that result (HTTP ${response.status}).`);
       }
       setResults((previous) => previous.filter((result) => result.id !== id));
+      setStatus("Game result deleted.");
     } catch (deleteError) {
-      setError(deleteError.message || "Could not delete that result.");
+      setError(
+        deleteError instanceof TypeError
+          ? "Could not reach the Quizify API. The result was not removed from this list."
+          : deleteError.message || "Could not delete that result."
+      );
+    } finally {
+      deletingIdsRef.current.delete(id);
+      setDeletingIds(new Set(deletingIdsRef.current));
     }
   }
 
@@ -145,6 +161,7 @@ export default function Results({ onExit, onQuizzes }) {
       </section>
 
       {error && <div className="dashboard-alert error" role="alert">{error}</div>}
+      {status && <div className="dashboard-alert dashboard-import-success" role="status">{status}</div>}
 
       {!loading && results.length > 0 && (
         <div className="dashboard-library-toolbar">
@@ -194,8 +211,8 @@ export default function Results({ onExit, onQuizzes }) {
                 <a className="dashboard-icon-button" href={`/api/results/${result.id}/csv`} aria-label={`Download ${result.quizTitle} results as CSV`} title="Download CSV">
                   <DashboardIcon name="download" />
                 </a>
-                <button className="dashboard-icon-button dashboard-danger-button" type="button" onClick={() => remove(result.id)} aria-label={`Delete ${result.quizTitle} results`} title="Delete result">
-                  <DashboardIcon name="trash" />
+                <button className="dashboard-icon-button dashboard-danger-button" type="button" onClick={() => remove(result.id)} disabled={deletingIds.has(result.id)} aria-label={`Delete ${result.quizTitle} results`} title="Delete result">
+                  {deletingIds.has(result.id) ? "…" : <DashboardIcon name="trash" />}
                 </button>
               </div>
             </article>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { adminFetch } from "../adminApi.js";
 import DashboardShell from "../components/DashboardShell.jsx";
 import DashboardIcon from "../components/DashboardIcon.jsx";
@@ -16,7 +16,11 @@ export default function MyQuizzes({
   const [quizzes, setQuizzes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
+  const [deletingIds, setDeletingIds] = useState(() => new Set());
+  const deletingIdsRef = useRef(new Set());
+  const importFileRef = useRef(null);
 
   async function load() {
     setLoading(true);
@@ -45,22 +49,41 @@ export default function MyQuizzes({
   );
 
   async function remove(id) {
+    if (deletingIdsRef.current.has(id)) return;
     if (!confirm("Delete this quiz? This cannot be undone.")) return;
+    deletingIdsRef.current.add(id);
+    setDeletingIds(new Set(deletingIdsRef.current));
+    setError("");
+    setStatus("");
     try {
-      const response = await adminFetch(`/api/quizzes/${id}`, { method: "DELETE" });
+      const response = await adminFetch(`/api/quizzes/${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         if (response.status === 401) {
           setError("Sign in from the host dashboard before deleting quizzes.");
           return;
         }
-        setError(data.error || "Could not delete that quiz.");
+        setError(data.error || `Could not delete that quiz (HTTP ${response.status}).`);
         return;
       }
       setQuizzes((previous) => previous.filter((quiz) => quiz.id !== id));
-    } catch {
-      setError("Could not delete that quiz.");
+      setStatus("Quiz deleted.");
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof TypeError
+          ? "Could not reach the Quizify API. The quiz was not removed from this list."
+          : `Could not delete that quiz: ${deleteError.message}`
+      );
+    } finally {
+      deletingIdsRef.current.delete(id);
+      setDeletingIds(new Set(deletingIdsRef.current));
     }
+  }
+
+  function chooseImportFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) onImport(file);
   }
 
   return (
@@ -72,10 +95,18 @@ export default function MyQuizzes({
           <p>Pick up where you left off or bring a new idea to life.</p>
         </div>
         <div className="dashboard-heading-actions">
-          <button className="dashboard-button dashboard-button-secondary" type="button" onClick={onImport}>
+          <button className="dashboard-button dashboard-button-secondary" type="button" onClick={() => importFileRef.current?.click()}>
             <DashboardIcon name="upload" />
             Import CSV
           </button>
+          <input
+            ref={importFileRef}
+            className="dashboard-file-input"
+            type="file"
+            accept=".csv,text/csv"
+            aria-label="Choose a CSV file to import"
+            onChange={chooseImportFile}
+          />
           <button className="dashboard-button dashboard-button-primary" type="button" onClick={onCreate}>
             <DashboardIcon name="plus" />
             Create quiz
@@ -85,6 +116,7 @@ export default function MyQuizzes({
 
       {gameError && <div className="dashboard-alert error" role="alert">{gameError}</div>}
       {error && <div className="dashboard-alert error" role="alert">{error}</div>}
+      {status && <div className="dashboard-alert dashboard-import-success" role="status">{status}</div>}
       {importFeedback && (
         <div className="dashboard-alert dashboard-import-success" role="status">
           <DashboardIcon name="sparkles" />
@@ -136,7 +168,7 @@ export default function MyQuizzes({
               <DashboardIcon name="plus" />
               Create quiz
             </button>
-            <button className="dashboard-button dashboard-button-secondary" type="button" onClick={onImport}>
+            <button className="dashboard-button dashboard-button-secondary" type="button" onClick={() => importFileRef.current?.click()}>
               <DashboardIcon name="upload" />
               Import CSV
             </button>
@@ -187,10 +219,11 @@ export default function MyQuizzes({
                   className="dashboard-icon-button dashboard-danger-button"
                   type="button"
                   onClick={() => remove(quiz.id)}
+                  disabled={deletingIds.has(quiz.id)}
                   aria-label={`Delete ${quiz.title}`}
                   title="Delete quiz"
                 >
-                  <DashboardIcon name="trash" />
+                  {deletingIds.has(quiz.id) ? "…" : <DashboardIcon name="trash" />}
                 </button>
               </div>
             </article>

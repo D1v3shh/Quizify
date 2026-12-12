@@ -89,8 +89,18 @@ export function previewQuizCsv(source, fallbackTitle = "Imported Quiz") {
     return { quiz: null, errors: ["The CSV file is empty."], warnings: [] };
   }
 
-  const firstHeader = normalizeHeader(rows[0][0]);
-  const hasHeader = ["question", "questions", "q"].includes(firstHeader);
+  const knownHeaders = [
+    "question",
+    "questions",
+    "q",
+    "answer1",
+    "answer2",
+    "answer3",
+    "answer4",
+    "correct",
+    "timelimit",
+  ];
+  const hasHeader = rows[0].map(normalizeHeader).some((header) => knownHeaders.includes(header));
   let firstDataRow = 0;
   const errors = [];
   const warnings = [];
@@ -112,6 +122,9 @@ export function previewQuizCsv(source, fallbackTitle = "Imported Quiz") {
     }
     if (header[6] && header[6] !== "timelimit") {
       errors.push("Column 7 must be timeLimit, or omit it.");
+    }
+    if (header.length > 7) {
+      errors.push("The CSV header must not contain columns after timeLimit.");
     }
     if (errors.length > 0) return { quiz: null, errors, warnings, hasHeader };
     firstDataRow = 1;

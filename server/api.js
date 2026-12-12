@@ -12,6 +12,10 @@ function json(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
+function validRecordId(id) {
+  return typeof id === "string" && id.trim().length > 0 && id.length <= 200;
+}
+
 function getClientIp(req) {
   return resolveClientIp(req.headers, req.socket?.remoteAddress);
 }
@@ -54,7 +58,12 @@ async function requireAdmin(req, res) {
 async function handleApi(req, res) {
   try {
     const url = new URL(req.url, "http://localhost");
-    const segments = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+    let segments;
+    try {
+      segments = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+    } catch {
+      return json(res, 400, { error: "The requested record ID is invalid." });
+    }
     const method = req.method.toUpperCase();
     const body = req.body;
     if (["POST", "DELETE", "PUT", "PATCH"].includes(method) && !sameOrigin(req)) {
@@ -116,11 +125,13 @@ async function handleApi(req, res) {
       return json(res, 200, { quiz: saved });
     }
     if (segments[1] === "quizzes" && segments.length === 3 && method === "GET") {
+      if (!validRecordId(segments[2])) return json(res, 400, { error: "The quiz ID is invalid." });
       const quiz = await store.get(segments[2]);
       return quiz ? json(res, 200, { quiz }) : json(res, 404, { error: "Quiz not found." });
     }
     if (segments[1] === "quizzes" && segments.length === 3 && method === "DELETE") {
       if (!(await requireAdmin(req, res))) return;
+      if (!validRecordId(segments[2])) return json(res, 400, { error: "The quiz ID is invalid." });
       const removed = await store.remove(segments[2]);
       return removed ? json(res, 200, { ok: true }) : json(res, 404, { error: "Quiz not found." });
     }
@@ -129,6 +140,7 @@ async function handleApi(req, res) {
       return json(res, 200, { results: await resultsStore.list() });
     }
     if (segments[1] === "results" && segments.length === 4 && segments[3] === "csv" && method === "GET") {
+      if (!validRecordId(segments[2])) return json(res, 400, { error: "The result ID is invalid." });
       const result = await resultsStore.get(segments[2]);
       if (!result) return json(res, 404, { error: "Result not found." });
       const rows = [["Rank", "Name", "Score"], ...result.standings.map((standing) => [
@@ -146,11 +158,13 @@ async function handleApi(req, res) {
       return res.end(toCSV(rows));
     }
     if (segments[1] === "results" && segments.length === 3 && method === "GET") {
+      if (!validRecordId(segments[2])) return json(res, 400, { error: "The result ID is invalid." });
       const result = await resultsStore.get(segments[2]);
       return result ? json(res, 200, { result }) : json(res, 404, { error: "Result not found." });
     }
     if (segments[1] === "results" && segments.length === 3 && method === "DELETE") {
       if (!(await requireAdmin(req, res))) return;
+      if (!validRecordId(segments[2])) return json(res, 400, { error: "The result ID is invalid." });
       const removed = await resultsStore.remove(segments[2]);
       return removed ? json(res, 200, { ok: true }) : json(res, 404, { error: "Result not found." });
     }

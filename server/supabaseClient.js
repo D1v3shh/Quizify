@@ -34,9 +34,12 @@ function storageError(cause) {
   if (cause?.code?.startsWith("STORAGE_")) return cause;
   const error = new Error("Supabase storage request failed.", { cause });
   error.code =
-    cause?.name === "FetchError" || cause?.status === undefined
-      ? "STORAGE_UNAVAILABLE"
-      : "STORAGE_REQUEST_FAILED";
+    cause instanceof TypeError ||
+    cause?.name === "FetchError" ||
+    cause?.status === 0 ||
+    (cause?.code === "" && cause?.message?.startsWith("TypeError: "))
+    ? "STORAGE_UNAVAILABLE"
+    : "STORAGE_REQUEST_FAILED";
   if (Number.isInteger(cause?.status)) error.status = cause.status;
   return error;
 }

@@ -7,7 +7,20 @@ function parseCSV(text) {
   let row = [];
   let field = "";
   let inQuotes = false;
-  const s = String(text).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  let afterQuote = false;
+  const s = String(text).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+
+  function pushField() {
+    row.push(field);
+    field = "";
+    afterQuote = false;
+  }
+
+  function pushRow() {
+    pushField();
+    rows.push(row);
+    row = [];
+  }
 
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
@@ -18,30 +31,39 @@ function parseCSV(text) {
           i++;
         } else {
           inQuotes = false;
+          afterQuote = true;
         }
       } else {
         field += c;
       }
+    } else if (afterQuote) {
+      if (c === ",") pushField();
+      else if (c === "\n") pushRow();
+      else if (c !== " " && c !== "\t") {
+        throw new Error("A quoted field has extra characters after its closing quote.");
+      }
     } else if (c === '"') {
+      if (field.trim()) throw new Error("A quote must start at the beginning of a CSV field.");
+      field = "";
       inQuotes = true;
     } else if (c === ",") {
-      row.push(field);
-      field = "";
+      pushField();
     } else if (c === "\n") {
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
+      pushRow();
     } else {
       field += c;
     }
   }
-  // Flush the last field/row if the file didn't end with a newline.
-  if (field.length > 0 || row.length > 0) {
-    row.push(field);
+  if (inQuotes) throw new Error("A quoted field is missing its closing quote.");
+  if (field.length > 0 || row.length > 0 || afterQuote) {
+    pushField();
     rows.push(row);
   }
   return rows;
+}
+
+function normalizeHeader(value) {
+  return String(value || "").trim().toLowerCase().replace(/[\s_-]/g, "");
 }
 
 // Expected columns (header optional, matched case-insensitively):
@@ -50,15 +72,46 @@ function parseCSV(text) {
 // - Empty answer columns are ignored.
 // Returns { title, questions } plus a list of per-row warnings for skipped rows.
 function csvToQuiz(text, fallbackTitle = "Imported Quiz") {
-  const rows = parseCSV(text).filter((r) => r.some((c) => c.trim() !== ""));
+  let rows;
+  try {
+    rows = parseCSV(text).filter((r) => r.some((c) => c.trim() !== ""));
+  } catch (error) {
+    return { quiz: null, warnings: [error.message] };
+  }
   if (rows.length === 0) {
     return { quiz: null, warnings: ["The file is empty."] };
   }
 
-  // Detect a header row: first cell looks like "question".
+  const headerNames = rows[0].map(normalizeHeader);
+  const expectedHeaders = [
+    ["question", "questions", "q"],
+    ["answer1"],
+    ["answer2"],
+    ["answer3"],
+    ["answer4"],
+    ["correct"],
+  ];
+  const hasHeader = headerNames.some((name) =>
+    ["question", "questions", "q", "answer1", "answer2", "answer3", "answer4", "correct", "timelimit"]
+      .includes(name)
+  );
   let start = 0;
-  const first = (rows[0][0] || "").trim().toLowerCase();
-  if (first === "question" || first === "questions" || first === "q") {
+  if (hasHeader) {
+    const headerErrors = [];
+    for (const [index, acceptedNames] of expectedHeaders.entries()) {
+      if (!acceptedNames.includes(headerNames[index])) {
+        headerErrors.push(`Column ${index + 1} must be ${acceptedNames[0]}.`);
+      }
+    }
+    if (headerNames[6] && headerNames[6] !== "timelimit") {
+      headerErrors.push("Column 7 must be timeLimit, or omit it.");
+    }
+    if (headerNames.length > 7) {
+      headerErrors.push("The CSV header must not contain columns after timeLimit.");
+    }
+    if (headerErrors.length > 0) {
+      return { quiz: null, warnings: headerErrors };
+    }
     start = 1;
   }
 

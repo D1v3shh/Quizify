@@ -260,6 +260,100 @@ test("invalid CSV import returns actionable validation details without writing",
   assert.ok(imported.body.warnings.length > 0);
 });
 
+test("CSV import rejects malformed headers and invalid row quoting", async () => {
+  const cookie = createAdminCookie().split(";")[0];
+  const invalidHeader = await callApi({
+    url: "/api/quizzes/import",
+    method: "POST",
+    headers: { cookie },
+    body: {
+      title: "Bad headers",
+      csv: "question,answer1,answer2,answer3,wrong,correct,timeLimit\nQ,A,B,C,D,1,20",
+    },
+  });
+  assert.equal(invalidHeader.status, 400);
+  assert.match(invalidHeader.body.error, /Column 5 must be answer4/);
+
+  const malformedQuotes = await callApi({
+    url: "/api/quizzes/import",
+    method: "POST",
+    headers: { cookie },
+    body: { title: "Malformed", csv: '"Unclosed question,Yes,No,,,1,20' },
+  });
+  assert.equal(malformedQuotes.status, 400);
+  assert.match(malformedQuotes.body.error, /missing its closing quote/i);
+});
+
+test("delete confirms the Supabase row ID and reports missing or invalid IDs", async () => {
+  const cookie = createAdminCookie().split(";")[0];
+  let deleteRequest;
+  global.fetch = async (input, options = {}) => {
+    deleteRequest = { url: new URL(input), method: options.method };
+    return response(200, [{ id: "quiz-legacy-1" }]);
+  };
+
+  const deleted = await callApi({
+    url: "/api/quizzes/quiz-legacy-1",
+    method: "DELETE",
+    headers: { cookie },
+  });
+  assert.equal(deleted.status, 200);
+  assert.equal(deleteRequest.method, "DELETE");
+  assert.equal(deleteRequest.url.pathname, "/rest/v1/quizzes");
+  assert.equal(deleteRequest.url.searchParams.get("id"), "eq.quiz-legacy-1");
+
+  const deletedResult = await callApi({
+    url: "/api/results/result-legacy-1",
+    method: "DELETE",
+    headers: { cookie },
+  });
+  assert.equal(deletedResult.status, 200);
+  assert.equal(deleteRequest.url.pathname, "/rest/v1/game_results");
+  assert.equal(deleteRequest.url.searchParams.get("id"), "eq.result-legacy-1");
+
+  global.fetch = async () => response(200, null);
+  const missing = await callApi({
+    url: "/api/quizzes/no-such-quiz",
+    method: "DELETE",
+    headers: { cookie },
+  });
+  assert.equal(missing.status, 404);
+  assert.match(missing.body.error, /not found/i);
+
+  const invalid = await callApi({
+    url: "/api/quizzes/%ZZ",
+    method: "DELETE",
+    headers: { cookie },
+  });
+  assert.equal(invalid.status, 400);
+  assert.match(invalid.body.error, /ID is invalid/i);
+});
+
+test("Supabase delete failures return an API error rather than success", async () => {
+  const cookie = createAdminCookie().split(";")[0];
+  global.fetch = async () =>
+    response(500, { code: "XX000", message: "database unavailable" });
+
+  const deleted = await callApi({
+    url: "/api/results/result-legacy-1",
+    method: "DELETE",
+    headers: { cookie },
+  });
+  assert.equal(deleted.status, 503);
+  assert.match(deleted.body.error, /Supabase storage request failed/i);
+
+  global.fetch = async () => {
+    throw new TypeError("fetch failed");
+  };
+  const unavailable = await callApi({
+    url: "/api/quizzes/quiz-legacy-1",
+    method: "DELETE",
+    headers: { cookie },
+  });
+  assert.equal(unavailable.status, 503);
+  assert.match(unavailable.body.error, /storage or security service is unavailable/i);
+});
+
 test("quiz and result reads, CSV import, and protected deletes retain their response shapes", async () => {
   const cookie = createAdminCookie().split(";")[0];
   const quizzes = await callApi({ url: "/api/quizzes" });

@@ -68,6 +68,7 @@ export default function HostGame({
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [gameError, setGameError] = useState("");
   const [importFeedback, setImportFeedback] = useState(null);
+  const [libraryImportFile, setLibraryImportFile] = useState(null);
   const timerRef = useRef(null);
 
   useEffect(() => {
@@ -201,7 +202,10 @@ export default function HostGame({
           setEditId(null);
           setPhase("build");
         }}
-        onImport={() => setPhase("import")}
+        onImport={(file) => {
+          setLibraryImportFile(file);
+          setPhase("import");
+        }}
         onEdit={(id) => {
           setEditId(id);
           setPhase("edit");
@@ -214,8 +218,11 @@ export default function HostGame({
   if (phase === "import") {
     return (
       <ImportQuiz
-        initialFile={initialImportFile}
-        onInitialFileConsumed={onInitialImportFileConsumed}
+        initialFile={libraryImportFile || initialImportFile}
+        onInitialFileConsumed={() => {
+          setLibraryImportFile(null);
+          onInitialImportFileConsumed?.();
+        }}
         onImported={(quiz, warnings) => {
           const questionCount = quiz.questions?.length || quiz.questionCount || 0;
           setImportFeedback({

@@ -10,6 +10,16 @@ const TEMPLATE =
   "Which planet is the Red Planet?,Venus,Mars,Jupiter,,2,20\n" +
   "What is 7 x 8?,54,56,62,48,2,15\n";
 
+function readFileText(file) {
+  if (typeof file.text === "function") return file.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error || new Error("File read failed."));
+    reader.readAsText(file);
+  });
+}
+
 export default function ImportQuiz({
   onImported,
   onExit,
@@ -27,6 +37,7 @@ export default function ImportQuiz({
   const fileRef = useRef(null);
   const titleEdited = useRef(false);
   const importing = useRef(false);
+  const fileReadVersion = useRef(0);
   const initialFileRead = useRef(null);
   const preview = useMemo(
     () => previewQuizCsv(csv, title.trim() || "Imported Quiz"),
@@ -35,8 +46,11 @@ export default function ImportQuiz({
   const questionCount = preview.quiz?.questions.length || 0;
 
   const readFile = useCallback(async (file) => {
+    const version = ++fileReadVersion.current;
     setError("");
     setApiWarnings([]);
+    setCsv("");
+    setFileName("");
     if (!file.name.toLowerCase().endsWith(".csv")) {
       setError("Choose a .csv file. Other file types are not supported.");
       return;
@@ -45,9 +59,13 @@ export default function ImportQuiz({
     setFileName(file.name);
     if (!titleEdited.current) setTitle(file.name.replace(/\.csv$/i, ""));
     try {
-      setCsv((await file.text()).replace(/^\uFEFF/, ""));
+      const contents = (await readFileText(file)).replace(/^\uFEFF/, "");
+      if (version === fileReadVersion.current) setCsv(contents);
     } catch {
-      setError("Could not read that file. Try selecting it again.");
+      if (version === fileReadVersion.current) {
+        setFileName("");
+        setError("Could not read that file. Try selecting it again.");
+      }
     }
   }, []);
 
