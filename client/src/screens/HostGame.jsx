@@ -49,8 +49,8 @@ function Leaderboard({ players }) {
 //   "question" -> question is live, players answering
 //   "reveal"   -> show correct answer + leaderboard
 //   "ended"    -> final leaderboard
-export default function HostGame({ onExit }) {
-  const [phase, setPhase] = useState("list");
+export default function HostGame({ onExit, onResults, initialPhase = "list" }) {
+  const [phase, setPhase] = useState(initialPhase);
   const [editId, setEditId] = useState(null);
   const [pin, setPin] = useState("");
   const [title, setTitle] = useState("");
@@ -173,6 +173,12 @@ export default function HostGame({ onExit }) {
     });
   }
 
+  function navigateDashboard(destination) {
+    if (destination === "overview") onExit();
+    if (destination === "quizzes") setPhase("list");
+    if (destination === "results") onResults();
+  }
+
   // Join URL for the QR code: same origin, prefilled with the PIN.
   const joinUrl = `${window.location.origin}/?pin=${pin}`;
 
@@ -192,7 +198,7 @@ export default function HostGame({ onExit }) {
           setEditId(id);
           setPhase("edit");
         }}
-        onExit={onExit}
+        onNavigate={navigateDashboard}
       />
     );
   }
@@ -209,6 +215,7 @@ export default function HostGame({ onExit }) {
           setPhase("list");
         }}
         onExit={() => setPhase("list")}
+        onNavigate={navigateDashboard}
       />
     );
   }
@@ -219,6 +226,7 @@ export default function HostGame({ onExit }) {
         editId={phase === "edit" ? editId : null}
         onSaved={() => setPhase("list")}
         onExit={() => setPhase("list")}
+        onNavigate={navigateDashboard}
       />
     );
   }

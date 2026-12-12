@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { adminFetch } from "../adminApi.js";
+import DashboardShell from "../components/DashboardShell.jsx";
 
 // Create or edit a quiz in the browser, then SAVE it to the server so it
 // persists across refreshes and restarts. Saving returns to the quiz list.
@@ -16,7 +17,7 @@ function emptyQuestion() {
   };
 }
 
-export default function QuizBuilder({ editId, onSaved, onExit }) {
+export default function QuizBuilder({ editId, onSaved, onExit, onNavigate }) {
   const [title, setTitle] = useState("");
   const [questions, setQuestions] = useState([emptyQuestion()]);
   const [activeQuestion, setActiveQuestion] = useState(0);
@@ -134,15 +135,23 @@ export default function QuizBuilder({ editId, onSaved, onExit }) {
 
   if (loading) {
     return (
-      <div className="screen center">
-        <p>Loading…</p>
-      </div>
+      <DashboardShell
+        active="quizzes"
+        pageTitle={editId ? "Edit quiz" : "Create quiz"}
+        onNavigate={onNavigate}
+      >
+        <div className="dashboard-empty-state" role="status">Loading your quiz…</div>
+      </DashboardShell>
     );
   }
 
   return (
-    <div className="screen">
-      <div className="card wide">
+    <DashboardShell
+      active="quizzes"
+      pageTitle={editId ? "Edit quiz" : "Create quiz"}
+      onNavigate={onNavigate}
+    >
+      <section className="card wide dashboard-form-card">
         <div className="row">
           <h1 style={{ fontSize: "1.8rem" }}>{editId ? "Edit quiz" : "Build your quiz"}</h1>
           <span className="spacer" />
@@ -262,7 +271,7 @@ export default function QuizBuilder({ editId, onSaved, onExit }) {
         <button className="btn-primary" onClick={save} disabled={saving}>
           {saving ? "Saving…" : editId ? "Save changes" : "Save quiz"}
         </button>
-      </div>
-    </div>
+      </section>
+    </DashboardShell>
   );
 }

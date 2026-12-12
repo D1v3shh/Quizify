@@ -5,10 +5,7 @@ import HostGame from "./screens/HostGame.jsx";
 import PlayerGame from "./screens/PlayerGame.jsx";
 import Results from "./screens/Results.jsx";
 
-// Top-level router. Keeps things simple with a small state machine:
-//   "home"   -> choose to host or join
-//   "host"   -> build quiz + run the game
-//   "player" -> join with PIN + play
+// Top-level router for the dashboard, host flow, and live player experience.
 // If the URL carries a ?pin= (from a scanned QR code), jump straight to Join.
 function initialMode() {
   try {
@@ -47,14 +44,26 @@ export default function App() {
     setMode("home");
   };
 
-  const screen = mode === "host"
-    ? <HostGame onExit={exitSession} />
+  const isHostMode = mode === "host" || mode === "host-create";
+  const screen = isHostMode
+    ? (
+      <HostGame
+        key={mode}
+        initialPhase={mode === "host-create" ? "build" : "list"}
+        onExit={exitSession}
+        onResults={() => setMode("results")}
+      />
+    )
     : mode === "player"
       ? <PlayerGame onExit={exitSession} />
       : mode === "results"
-        ? <Results onExit={() => setMode("home")} />
+        ? <Results
+            onExit={() => setMode("home")}
+            onQuizzes={() => setMode("host")}
+          />
         : <Home
             onHost={() => setMode("host")}
+            onCreate={() => setMode("host-create")}
             onJoin={() => setMode("player")}
             onResults={() => setMode("results")}
           />;

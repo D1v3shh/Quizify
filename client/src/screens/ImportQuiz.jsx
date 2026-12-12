@@ -1,5 +1,6 @@
 import React, { useRef, useState } from "react";
 import { adminFetch } from "../adminApi.js";
+import DashboardShell from "../components/DashboardShell.jsx";
 
 // Import a quiz from a CSV sheet: upload a .csv file OR paste rows.
 // Also offers a downloadable template so hosts know the exact format.
@@ -10,7 +11,7 @@ const TEMPLATE =
   "Which planet is the Red Planet?,Venus,Mars,Jupiter,,2,20\n" +
   "What is 7 x 8?,54,56,62,48,2,15\n";
 
-export default function ImportQuiz({ onImported, onExit }) {
+export default function ImportQuiz({ onImported, onExit, onNavigate }) {
   const [title, setTitle] = useState("");
   const [csv, setCsv] = useState("");
   const [error, setError] = useState("");
@@ -97,8 +98,8 @@ export default function ImportQuiz({ onImported, onExit }) {
   }
 
   return (
-    <div className="screen">
-      <div className="card wide">
+    <DashboardShell active="quizzes" pageTitle="Import quiz" onNavigate={onNavigate}>
+      <section className="card wide dashboard-form-card">
         <div className="row">
           <h1 style={{ fontSize: "1.8rem" }}>Import quiz from a sheet</h1>
           <span className="spacer" />
@@ -107,7 +108,7 @@ export default function ImportQuiz({ onImported, onExit }) {
           </button>
         </div>
 
-        <p style={{ color: "#555" }}>
+        <p className="dashboard-intro-text">
           Prepare your questions in Excel or Google Sheets, export as CSV, then
           upload it here. Columns: <code>question, answer1, answer2, answer3,
           answer4, correct, timeLimit</code>. The <code>correct</code> column is
@@ -155,7 +156,7 @@ export default function ImportQuiz({ onImported, onExit }) {
         <button className="btn-primary" onClick={doImport} disabled={busy}>
           {busy ? "Importing…" : "Import & save quiz"}
         </button>
-      </div>
-    </div>
+      </section>
+    </DashboardShell>
   );
 }
